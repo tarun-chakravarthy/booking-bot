@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ServiceWorkerRegister } from "@/components/system/ServiceWorkerRegister";
+import { AppBootstrap } from "@/components/system/AppBootstrap";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -43,6 +44,7 @@ export default function RootLayout({
         suppressHydrationWarning
       >
         <ThemeProvider>
+          <AppBootstrap />
           <ServiceWorkerRegister />
           {children}
         </ThemeProvider>

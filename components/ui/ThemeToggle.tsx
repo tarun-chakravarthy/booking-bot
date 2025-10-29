@@ -1,24 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { HTMLAttributes, useMemo } from "react";
 import { useTheme } from "next-themes";
+
+import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/Button";
 
 const IconWrapper = ({
   children,
-}: {
-  children: React.ReactNode;
-}) => (
-  <span className="inline-flex h-4 w-4 items-center justify-center">
+  ...props
+}: HTMLAttributes<HTMLSpanElement>) => (
+  <span
+    {...props}
+    className="inline-flex h-4 w-4 items-center justify-center"
+  >
     {children}
   </span>
 );
 
-function SunIcon() {
+function SunIcon({ className }: { className?: string }) {
   return (
     <svg
-      className="h-4 w-4"
+      className={cn("h-4 w-4", className)}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -39,10 +43,10 @@ function SunIcon() {
   );
 }
 
-function MoonIcon() {
+function MoonIcon({ className }: { className?: string }) {
   return (
     <svg
-      className="h-4 w-4"
+      className={cn("h-4 w-4", className)}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -57,12 +61,17 @@ function MoonIcon() {
 
 export function ThemeToggle() {
   const { theme, resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
 
-  useEffect(() => setMounted(true), []);
+  const safeTheme = useMemo(() => {
+    const isBrowser = typeof window !== "undefined";
+    const preferredTheme = theme === "system" ? resolvedTheme : theme;
+    if (!isBrowser) {
+      return "light";
+    }
+    return preferredTheme ?? "light";
+  }, [theme, resolvedTheme]);
 
-  const currentTheme = theme === "system" ? resolvedTheme : theme;
-  const isDark = currentTheme === "dark";
+  const isDark = safeTheme === "dark";
 
   const handleToggle = () => {
     setTheme(isDark ? "light" : "dark");
@@ -75,9 +84,13 @@ export function ThemeToggle() {
       onClick={handleToggle}
       aria-label="Toggle theme"
     >
-      <IconWrapper>{mounted && isDark ? <SunIcon /> : <MoonIcon />}</IconWrapper>
+      <IconWrapper aria-hidden>
+        <SunIcon className="hidden dark:block" />
+        <MoonIcon className="block dark:hidden" />
+      </IconWrapper>
       <span className="ml-2 text-xs font-semibold">
-        {mounted && isDark ? "Light mode" : "Dark mode"}
+        <span className="hidden dark:inline">Light mode</span>
+        <span className="inline dark:hidden">Dark mode</span>
       </span>
     </Button>
   );

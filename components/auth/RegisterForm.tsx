@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { signUp } from "aws-amplify/auth";
 
 import { Button } from "@/components/ui/Button";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
+import { validateRegistration } from "@/lib/validation";
 import { UserRole } from "@/types/auth";
 
 const roleCopy: Record<UserRole, { label: string; helper: string }> = {
@@ -25,14 +27,13 @@ const roleCopy: Record<UserRole, { label: string; helper: string }> = {
   },
 };
 
-interface RegisterFormProps {
-  onSubmit?: (event: FormEvent<HTMLFormElement>, role: UserRole) => void;
-}
-
-export function RegisterForm({ onSubmit }: RegisterFormProps) {
+export function RegisterForm() {
   const [role, setRole] = useState<UserRole>("customer");
   const [phonePlaceholder, setPhonePlaceholder] = useState("+61 400 000 000");
   const [locationPlaceholder, setLocationPlaceholder] = useState("Sydney, NSW");
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -67,9 +68,108 @@ export function RegisterForm({ onSubmit }: RegisterFormProps) {
     setPhonePlaceholder(phone);
   }, []);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const formatPhoneNumber = useMemo(
+    () =>
+      (value: FormDataEntryValue | null | undefined) => {
+        const raw = value?.toString().trim();
+        if (!raw) return undefined;
+
+        if (raw.startsWith("+")) {
+          return raw;
+        }
+
+        const digits = raw.replace(/\D/g, "");
+        if (!digits) return undefined;
+
+        if (digits.startsWith("61")) {
+          return `+${digits}`;
+        }
+
+        if (digits.startsWith("0")) {
+          return `+61${digits.slice(1)}`;
+        }
+
+        return `+${digits}`;
+      },
+    []
+  );
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    onSubmit?.(event, role);
+    setError(null);
+    setSuccess(null);
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const firstName = formData.get("firstName")?.toString().trim() ?? "";
+    const lastName = formData.get("lastName")?.toString().trim() ?? "";
+    const email = formData.get("email")?.toString().trim().toLowerCase() ?? "";
+    const phone = formatPhoneNumber(formData.get("phone"));
+    const password = formData.get("password")?.toString() ?? "";
+    const confirmPassword = formData.get("confirmPassword")?.toString() ?? "";
+    const businessName = formData.get("businessName")?.toString().trim();
+    const location = formData.get("location")?.toString().trim();
+    const vehicle = formData.get("vehicle")?.toString().trim();
+
+    const validation = validateRegistration({
+      email,
+      password,
+      confirmPassword,
+      role,
+    });
+
+    if (!validation.valid) {
+      setError(validation.message);
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      const usernameBase = email.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+      const username =
+        usernameBase.length >= 3 ? usernameBase : `user_${Date.now()}`;
+
+      const userAttributes: Record<string, string> = {
+        email,
+        given_name: firstName,
+        family_name: lastName,
+        preferred_username: role,
+        name: [firstName, lastName].filter(Boolean).join(" "),
+      };
+
+      if (phone) {
+        userAttributes.phone_number = phone;
+      }
+      await signUp({
+        username,
+        password,
+        options: {
+          userAttributes,
+          autoSignIn: { enabled: true },
+          clientMetadata: {
+            role,
+            businessName: businessName ?? "",
+            location: location ?? "",
+            vehicle: vehicle ?? "",
+          },
+        },
+      });
+
+      form.reset();
+      setSuccess(
+        "Registration successful. Please confirm your email, then sign in to continue."
+      );
+    } catch (signupError: unknown) {
+      const { message } = (signupError ?? {}) as { message?: string };
+      setError(
+        message ??
+          "We couldn’t create your account. Please review your details and try again."
+      );
+      console.error("Amplify signUp error:", signupError);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -81,12 +181,11 @@ export function RegisterForm({ onSubmit }: RegisterFormProps) {
         </CardDescription>
       </CardHeader>
       <div className="mb-6 flex gap-3">
-        {(
-          Object.keys(roleCopy) as UserRole[]
-        ).map((roleOption) => (
+        {(Object.keys(roleCopy) as UserRole[]).map((roleOption) => (
           <button
             key={roleOption}
             type="button"
+            disabled={isLoading}
             onClick={() => setRole(roleOption)}
             className={cn(
               "flex-1 rounded-xl border px-4 py-3 text-left transition",
@@ -104,7 +203,7 @@ export function RegisterForm({ onSubmit }: RegisterFormProps) {
           </button>
         ))}
       </div>
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
         <div className="grid gap-4 md:grid-cols-2">
           <Input
             name="firstName"
@@ -175,9 +274,27 @@ export function RegisterForm({ onSubmit }: RegisterFormProps) {
           autoComplete="new-password"
           required
         />
-        <Button type="submit" fullWidth>
-          Create Account
+        <Button type="submit" fullWidth disabled={isLoading}>
+          {isLoading ? "Creating account…" : "Create Account"}
         </Button>
+        {error ? (
+          <p
+            className="text-sm text-red-600 dark:text-red-400"
+            role="alert"
+            aria-live="polite"
+          >
+            {error}
+          </p>
+        ) : null}
+        {success ? (
+          <p
+            className="text-sm text-green-600 dark:text-green-400"
+            role="status"
+            aria-live="polite"
+          >
+            {success}
+          </p>
+        ) : null}
       </form>
       <p className="mt-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
         Already have an account?{" "}

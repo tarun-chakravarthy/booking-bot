@@ -7,7 +7,7 @@ Booking Bot is a secure, role-aware carwash booking system tailored for Australi
 - 🇦🇺 **Australian-first experience** – copy, metadata, and flows tuned for Australian audiences.
 - 🌗 **System-aware theme toggle** – switch between light and dark modes on any device.
 - 📲 **Progressive Web App** – offline-ready via service worker caching and an installable web manifest.
-- 🔐 **Role-based auth scaffolding** – dedicated login and registration forms for customers and business owners.
+- 🔐 **AWS Amplify-ready auth** – login and registration forms wired to Cognito via Amplify’s modular client.
 - 🧱 **Composable UI kit** – reusable Button, Input, Card components and layout primitives for rapid iteration.
 
 ## Getting Started
@@ -26,6 +26,20 @@ yarn dev
 
 Visit [http://localhost:3000](http://localhost:3000) to explore the marketing site, authentication flows, and theme toggle.
 
+## AWS Amplify Authentication
+
+Authentication is implemented with the `aws-amplify` client so the app can connect directly to a Cognito User Pool. Provide the following environment variables in `.env.local` (and in Amplify Hosting) before starting the dev server:
+
+```env
+NEXT_PUBLIC_AWS_REGION=ap-southeast-2
+NEXT_PUBLIC_COGNITO_USER_POOL_ID=ap-southeast-2_XXXXXXXXX
+NEXT_PUBLIC_COGNITO_USER_POOL_CLIENT_ID=XXXXXXXXXXXXXXXXXXXXXXXXXX
+# Optional if you use Federated Identity:
+NEXT_PUBLIC_IDENTITY_POOL_ID=ap-southeast-2:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+```
+
+The registration form sends `preferred_username` and optional contact details to Cognito; it also includes the selected role in client metadata for downstream triggers. Update your Cognito configuration (and custom attributes if needed) before deploying.
+
 ## PWA Notes
 
 - The PWA manifest is defined in `app/manifest.ts` and served automatically by Next.js.
@@ -37,6 +51,7 @@ Visit [http://localhost:3000](http://localhost:3000) to explore the marketing si
 - `app/page.tsx` – Australian-focused marketing landing page with feature highlights.
 - `app/(auth)/` – Auth route group housing the login and role-aware registration pages.
 - `components/ui/` – Base UI primitives, including the shared theme toggle.
+- `lib/amplifyClient.ts` – Centralised Amplify configuration helper used by the app shell.
 - `lib/` & `types/` – Utilities and shared domain types prepared for upcoming booking features.
 
 ## Deployment
